@@ -63,6 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let server = SocketServer(socketPath: Paths.socketPath.path)
         server.onEvent = { [weak self] event, respond in
             guard let self else { return }
+            Logger.shared.log("socket", "recv event=\(event.hookType) source=\(event.cliSource) session=\(event.sessionId.prefix(8))")
             self.sessionStore.handle(event: event)
 
             if event.hookType == "PermissionRequest" {
