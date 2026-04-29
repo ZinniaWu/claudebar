@@ -37,3 +37,10 @@ func TestAugmentEventEmptyInputFails(t *testing.T) {
 		t.Error("expected error on empty input")
 	}
 }
+
+func TestAugmentEventMalformedJSON(t *testing.T) {
+	_, err := augmentEvent(strings.NewReader(`{not json`), "claude", "", nil)
+	if err == nil {
+		t.Error("expected unmarshal error")
+	}
+}

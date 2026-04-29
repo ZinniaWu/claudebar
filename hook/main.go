@@ -36,6 +36,7 @@ func augmentEvent(r io.Reader, source, tty string, env map[string]string) ([]byt
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return nil, err
 	}
+	// cb-hook owns these keys and always overwrites any upstream values.
 	obj["cli_source"] = source
 	obj["_hook_version"] = hookVersion
 	if tty != "" {
