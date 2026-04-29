@@ -26,6 +26,38 @@ final class SocketServerTests: XCTestCase {
         await fulfillment(of: [received], timeout: 2)
     }
 
+    func testServerRepliesWhenRespondCalledAsynchronously() async throws {
+        let tmp = shortTempSocketPath()
+        let server = SocketServer(socketPath: tmp)
+
+        // Capture the respond closure so we can invoke it later.
+        actor Box { var respond: ((PermissionResponse) -> Void)?
+            func set(_ r: @escaping (PermissionResponse) -> Void) { respond = r }
+            func call(_ r: PermissionResponse) { respond?(r) }
+        }
+        let box = Box()
+
+        server.onEvent = { _, respond in
+            Task { await box.set(respond) }
+        }
+
+        try server.start()
+        defer { server.stop() }
+
+        // Fire off the client in the background.
+        async let decision = connectAndExchange(
+            socketPath: tmp,
+            payload: #"{"hook_type":"PermissionRequest","session_id":"s1","cli_source":"claude"}"#
+        )
+
+        // Wait long enough for the server to invoke onEvent and hand us the closure.
+        try await Task.sleep(nanoseconds: 200_000_000)
+        await box.call(PermissionResponse(decision: .allow))
+
+        let result = try await decision
+        XCTAssertEqual(result, "allow")
+    }
+
     // Short temp socket path to avoid the 104-byte sun_path limit on macOS
     private func shortTempSocketPath() -> String {
         let dir = "/tmp/cb-\(UUID().uuidString.prefix(8))"
@@ -42,7 +74,7 @@ final class SocketServerTests: XCTestCase {
             addr.sun_family = sa_family_t(AF_UNIX)
             _ = socketPath.withCString { src in
                 withUnsafeMutablePointer(to: &addr.sun_path.0) { dst in
-                    strncpy(dst, src, 104)
+                    strncpy(dst, src, 103)
                 }
             }
             let size = socklen_t(MemoryLayout<sockaddr_un>.size)

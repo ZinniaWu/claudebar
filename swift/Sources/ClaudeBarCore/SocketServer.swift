@@ -6,16 +6,30 @@ public final class SocketServer: @unchecked Sendable {
 
     public var onEvent: EventHandler?
     private let socketPath: String
-    private var listenFd: Int32 = -1
+    // State mutated across queues: accept loop reads, start/stop writes.
+    // Protected by `stateLock`.
+    private let stateLock = NSLock()
+    private var _listenFd: Int32 = -1
+    private var _running = false
     private let acceptQueue = DispatchQueue(label: "claudebar.socket.accept")
     private let workerQueue = DispatchQueue(label: "claudebar.socket.worker", attributes: .concurrent)
-    private var running = false
+
+    private var listenFd: Int32 {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _listenFd }
+        set { stateLock.lock(); defer { stateLock.unlock() }; _listenFd = newValue }
+    }
+
+    private var running: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _running }
+        set { stateLock.lock(); defer { stateLock.unlock() }; _running = newValue }
+    }
 
     public init(socketPath: String) {
         self.socketPath = socketPath
     }
 
     public func start() throws {
+        precondition(socketPath.utf8.count < 104, "socket path exceeds sun_path limit (104)")
         try FileManager.default.createDirectory(
             at: URL(fileURLWithPath: socketPath).deletingLastPathComponent(),
             withIntermediateDirectories: true
@@ -29,7 +43,7 @@ public final class SocketServer: @unchecked Sendable {
         addr.sun_family = sa_family_t(AF_UNIX)
         socketPath.withCString { src in
             withUnsafeMutablePointer(to: &addr.sun_path.0) { dst in
-                _ = strncpy(dst, src, 104)
+                _ = strncpy(dst, src, 103)
             }
         }
         let size = socklen_t(MemoryLayout<sockaddr_un>.size)
@@ -49,6 +63,7 @@ public final class SocketServer: @unchecked Sendable {
         if listen(fd, 32) != 0 {
             let err = errno
             close(fd)
+            _ = unlink(socketPath)
             throw SocketError.listen(err)
         }
 
@@ -80,26 +95,52 @@ public final class SocketServer: @unchecked Sendable {
     }
 
     private func handleConnection(fd: Int32) {
-        defer { close(fd) }
         var buffer = Data()
         var tmp = [UInt8](repeating: 0, count: 4096)
+
+        // Guard against leaks: if the handler never invokes respond, we'll
+        // auto-close after 120s with an "allow" default.
+        let responded = ResponseGate()
+
+        let respond: (PermissionResponse) -> Void = { [weak self] response in
+            guard responded.tryMark() else { return }
+            self?.sendResponse(response, to: fd)
+            close(fd)
+        }
+
+        // Safety net: if no one responds within 120s, send allow and close.
+        workerQueue.asyncAfter(deadline: .now() + 120) {
+            if !responded.isMarked {
+                respond(PermissionResponse(decision: .allow))
+            }
+        }
+
         while true {
             let n = read(fd, &tmp, tmp.count)
-            if n <= 0 { break }
+            if n <= 0 {
+                // peer closed or error before we got a full line
+                respond(PermissionResponse(decision: .allow))
+                return
+            }
             buffer.append(contentsOf: tmp.prefix(n))
             if let newlineIdx = buffer.firstIndex(of: 0x0A) {
                 let line = buffer.subdata(in: 0..<newlineIdx)
                 do {
                     let event = try JSONDecoder().decode(HookEvent.self, from: line)
-                    onEvent?(event) { response in
-                        self.sendResponse(response, to: fd)
+                    if let handler = onEvent {
+                        handler(event, respond)
+                    } else {
+                        respond(PermissionResponse(decision: .allow))
                     }
                 } catch {
-                    sendResponse(PermissionResponse(decision: .allow), to: fd)
+                    respond(PermissionResponse(decision: .allow))
                 }
                 return
             }
-            if buffer.count > 1_000_000 { return }
+            if buffer.count > 1_000_000 {
+                respond(PermissionResponse(decision: .allow))
+                return
+            }
         }
     }
 
@@ -109,6 +150,27 @@ public final class SocketServer: @unchecked Sendable {
         _ = data.withUnsafeBytes { ptr in
             write(fd, ptr.baseAddress, data.count)
         }
+    }
+}
+
+/// Ensures a single response is sent per connection, thread-safely.
+private final class ResponseGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var marked = false
+
+    var isMarked: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return marked
+    }
+
+    /// Returns true exactly once — for the first caller to acquire the gate.
+    func tryMark() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if marked { return false }
+        marked = true
+        return true
     }
 }
 
