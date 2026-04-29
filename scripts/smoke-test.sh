@@ -32,9 +32,9 @@ fi
 echo "    socket ok"
 
 echo "==> 5/6 send synthetic SessionStart via cb-hook"
+hook_exit=0
 echo '{"hook_type":"SessionStart","session_id":"smoke-test","cli_source":"claude"}' \
-    | "$HOME/.claudebar/bin/cb-hook" --source claude
-hook_exit=$?
+    | "$HOME/.claudebar/bin/cb-hook" --source claude || hook_exit=$?
 echo "    cb-hook exit: $hook_exit"
 if [ "$hook_exit" -ne 0 ]; then
     echo "FAIL: cb-hook returned non-zero for SessionStart (should allow)"
