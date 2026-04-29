@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+*.xcodeproj
+hook/cb-hook
+hook/cb-hook-*
+dist/
+.DS_Store
