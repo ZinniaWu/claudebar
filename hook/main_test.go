@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -105,5 +106,33 @@ func TestForwardNoServerReturnsNil(t *testing.T) {
 	err := forward([]byte(`{}`))
 	if err != nil {
 		t.Errorf("expected nil when app not running, got %v", err)
+	}
+}
+
+func TestForwardMalformedResponseReturnsNil(t *testing.T) {
+	dir, err := os.MkdirTemp("/tmp", "cb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	sockPath := filepath.Join(dir, "t.sock")
+	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
+
+	l, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	go func() {
+		c, _ := l.Accept()
+		defer c.Close()
+		_, _ = bufio.NewReader(c).ReadBytes('\n')
+		_, _ = c.Write([]byte("not json\n"))
+	}()
+
+	err = forward([]byte(`{}`))
+	if err != nil {
+		t.Errorf("expected nil on malformed response, got %v", err)
 	}
 }

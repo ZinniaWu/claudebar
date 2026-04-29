@@ -32,7 +32,10 @@ func forward(payload []byte) error {
 
 	_ = conn.SetDeadline(time.Now().Add(60 * time.Second))
 
-	if _, err := conn.Write(append(payload, '\n')); err != nil {
+	if _, err := conn.Write(payload); err != nil {
+		return nil
+	}
+	if _, err := conn.Write([]byte{'\n'}); err != nil {
 		return nil
 	}
 
