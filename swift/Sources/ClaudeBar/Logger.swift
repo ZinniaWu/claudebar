@@ -4,6 +4,7 @@ import ClaudeBarCore
 final class Logger {
     static let shared = Logger()
     private let queue = DispatchQueue(label: "claudebar.logger")
+    private let iso = ISO8601DateFormatter()
     private let fileURL: URL
     private var handle: FileHandle?
 
@@ -15,13 +16,13 @@ final class Logger {
             FileManager.default.createFile(atPath: fileURL.path, contents: nil)
         }
         handle = try? FileHandle(forWritingTo: fileURL)
-        try? handle?.seekToEnd()
+        _ = try? handle?.seekToEnd()
     }
 
     func log(_ category: String, _ message: String, level: String = "info") {
-        let iso = ISO8601DateFormatter().string(from: Date())
+        let timestamp = iso.string(from: Date())
         let entry: [String: String] = [
-            "t": iso, "l": level, "c": category, "m": message
+            "t": timestamp, "l": level, "c": category, "m": message
         ]
         guard
             let data = try? JSONSerialization.data(withJSONObject: entry),

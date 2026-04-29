@@ -15,10 +15,12 @@ final class TerminalJumper {
         for app in NSWorkspace.shared.runningApplications {
             guard let bid = app.bundleIdentifier, terminalBundleIds.contains(bid) else { continue }
             if processMatches(pid: app.processIdentifier, tty: tty) {
-                app.activate(options: [.activateAllWindows])
+                app.activate()
+                Logger.shared.log("jump", "activated \(bid) for tty=\(tty)")
                 return
             }
         }
+        Logger.shared.log("jump", "no matching terminal for tty=\(tty)", level: "warn")
     }
 
     private func processMatches(pid: Int32, tty: String) -> Bool {
@@ -31,7 +33,7 @@ final class TerminalJumper {
 
     private func run(_ path: String, args: [String]) -> String {
         let task = Process()
-        task.launchPath = path
+        task.executableURL = URL(fileURLWithPath: path)
         task.arguments = args
         let pipe = Pipe()
         task.standardOutput = pipe
