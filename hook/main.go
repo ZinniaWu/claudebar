@@ -19,9 +19,9 @@ func main() {
 	}
 
 	if err := forward(payload); err != nil {
-		fmt.Fprintln(os.Stderr, "cb-hook: forward:", err)
-		os.Exit(0)
+		os.Exit(2)
 	}
+	os.Exit(0)
 }
 
 func augmentEvent(r io.Reader, source, tty string, env map[string]string) ([]byte, error) {
@@ -58,7 +58,3 @@ func flagValue(name, fallback string) string {
 	return fallback
 }
 
-// forward is implemented in Task 4 (forward.go). Stub for now.
-func forward(payload []byte) error {
-	return nil
-}

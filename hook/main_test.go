@@ -1,7 +1,10 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
+	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,5 +45,65 @@ func TestAugmentEventMalformedJSON(t *testing.T) {
 	_, err := augmentEvent(strings.NewReader(`{not json`), "claude", "", nil)
 	if err == nil {
 		t.Error("expected unmarshal error")
+	}
+}
+
+func TestForwardToSocketReturnsAllow(t *testing.T) {
+	dir := t.TempDir()
+	sockPath := filepath.Join(dir, "t.sock")
+	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
+
+	l, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	go func() {
+		c, _ := l.Accept()
+		defer c.Close()
+		r := bufio.NewReader(c)
+		_, _ = r.ReadBytes('\n')
+		_, _ = c.Write([]byte(`{"decision":"allow"}` + "\n"))
+	}()
+
+	err = forward([]byte(`{"hook_type":"PreToolUse"}`))
+	if err != nil {
+		t.Errorf("expected allow (nil error), got %v", err)
+	}
+}
+
+func TestForwardDenyReturnsError(t *testing.T) {
+	dir := t.TempDir()
+	sockPath := filepath.Join(dir, "t.sock")
+	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
+
+	l, err := net.Listen("unix", sockPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+
+	go func() {
+		c, _ := l.Accept()
+		defer c.Close()
+		_, _ = bufio.NewReader(c).ReadBytes('\n')
+		_, _ = c.Write([]byte(`{"decision":"deny"}` + "\n"))
+	}()
+
+	err = forward([]byte(`{}`))
+	if err == nil {
+		t.Error("expected error for deny")
+	}
+}
+
+func TestForwardNoServerReturnsNil(t *testing.T) {
+	dir := t.TempDir()
+	sockPath := filepath.Join(dir, "nonexistent.sock")
+	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
+
+	err := forward([]byte(`{}`))
+	if err != nil {
+		t.Errorf("expected nil when app not running, got %v", err)
 	}
 }
