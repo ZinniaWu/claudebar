@@ -61,6 +61,26 @@ final class PermissionHandlerTests: XCTestCase {
         XCTAssertEqual(count, 1)
     }
 
+    func testResolveBLeavesAInQueue() {
+        let handler = PermissionHandler(timeout: 5.0)
+        var latestRequests: [PendingRequest] = []
+        handler.onPendingChange = { latestRequests = $0 }
+
+        handler.enqueue(event: makeEvent(session: "A")) { _ in }
+        handler.enqueue(event: makeEvent(session: "B")) { _ in }
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertEqual(Set(latestRequests.map { $0.event.sessionId }), ["A", "B"])
+
+        guard let bId = latestRequests.first(where: { $0.event.sessionId == "B" })?.id else {
+            XCTFail("could not find request B")
+            return
+        }
+        handler.resolve(id: bId, decision: .allow)
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+        XCTAssertEqual(latestRequests.map { $0.event.sessionId }, ["A"])
+    }
+
     private func makeEvent(session: String) -> HookEvent {
         let json = """
         {"hook_type":"PermissionRequest","session_id":"\(session)","cli_source":"claude","tool_name":"Bash"}
