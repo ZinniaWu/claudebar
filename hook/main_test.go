@@ -10,6 +10,16 @@ import (
 	"testing"
 )
 
+func shortTempSocket(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "cb")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return filepath.Join(dir, "t.sock")
+}
+
 func TestAugmentEventAddsSource(t *testing.T) {
 	input := `{"session_id":"abc","hook_type":"PreToolUse"}`
 	out, err := augmentEvent(strings.NewReader(input), "claude", "/dev/ttys001", map[string]string{"PWD": "/tmp"})
@@ -50,8 +60,7 @@ func TestAugmentEventMalformedJSON(t *testing.T) {
 }
 
 func TestForwardToSocketReturnsAllow(t *testing.T) {
-	dir := t.TempDir()
-	sockPath := filepath.Join(dir, "t.sock")
+	sockPath := shortTempSocket(t)
 	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
 
 	l, err := net.Listen("unix", sockPath)
@@ -75,8 +84,7 @@ func TestForwardToSocketReturnsAllow(t *testing.T) {
 }
 
 func TestForwardDenyReturnsError(t *testing.T) {
-	dir := t.TempDir()
-	sockPath := filepath.Join(dir, "t.sock")
+	sockPath := shortTempSocket(t)
 	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
 
 	l, err := net.Listen("unix", sockPath)
@@ -99,8 +107,7 @@ func TestForwardDenyReturnsError(t *testing.T) {
 }
 
 func TestForwardNoServerReturnsNil(t *testing.T) {
-	dir := t.TempDir()
-	sockPath := filepath.Join(dir, "nonexistent.sock")
+	sockPath := shortTempSocket(t)
 	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
 
 	err := forward([]byte(`{}`))
@@ -110,12 +117,7 @@ func TestForwardNoServerReturnsNil(t *testing.T) {
 }
 
 func TestForwardMalformedResponseReturnsNil(t *testing.T) {
-	dir, err := os.MkdirTemp("/tmp", "cb")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(dir)
-	sockPath := filepath.Join(dir, "t.sock")
+	sockPath := shortTempSocket(t)
 	t.Setenv("CLAUDEBAR_SOCKET", sockPath)
 
 	l, err := net.Listen("unix", sockPath)
