@@ -77,7 +77,7 @@ public final class HookInstaller {
     private func makeManagedHook() -> [String: Any] {
         let cmd = "/bin/sh -c '[ -x \"\(hookBinaryPath)\" ] && exec \"\(hookBinaryPath)\" --source claude; exit 0'"
         return [
-            "matcher": ["type": "always"],
+            "matcher": "*",
             "hooks": [["type": "command", "command": cmd]],
             Self.markerKey: true
         ]
