@@ -12,6 +12,7 @@ final class ApprovalViewModel: ObservableObject {
         self.handler = handler
         handler.onPendingChange = { [weak self] pending in
             Task { @MainActor in
+                Logger.shared.log("approval", "pending=\(pending.count) first=\(pending.first?.event.toolName ?? "nil")")
                 self?.current = pending.first
             }
         }

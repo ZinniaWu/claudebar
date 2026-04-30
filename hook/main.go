@@ -36,6 +36,11 @@ func augmentEvent(r io.Reader, source, tty string, env map[string]string) ([]byt
 	if err := json.Unmarshal(data, &obj); err != nil {
 		return nil, err
 	}
+	// Normalize Claude Code's key name to what SocketServer expects.
+	if v, ok := obj["hook_event_name"]; ok {
+		obj["hook_type"] = v
+		delete(obj, "hook_event_name")
+	}
 	// cb-hook owns these keys and always overwrites any upstream values.
 	obj["cli_source"] = source
 	obj["_hook_version"] = hookVersion

@@ -52,22 +52,34 @@ final class ApprovalWindowController {
         if viewModel.current == nil {
             window?.close()
             window = nil
+            // Ensure we stay as an accessory app so the menubar icon persists.
+            NSApp.setActivationPolicy(.accessory)
             return
         }
-        if window == nil {
+        // Recreate if nil or if the user closed it manually (isVisible == false).
+        if window == nil || window?.isVisible == false {
+            window?.close()
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 420, height: 220),
                 styleMask: [.titled, .closable],
                 backing: .buffered,
                 defer: false
             )
+            // CRITICAL: Cocoa's default is to auto-release the window when
+            // closed. Combined with our own strong reference, that causes a
+            // double-free inside the next autoreleasepool drain, crashing
+            // NSApplication.run with EXC_BAD_ACCESS.
+            w.isReleasedWhenClosed = false
             w.title = "Permission Request"
             w.contentView = NSHostingView(rootView: ApprovalView(viewModel: viewModel))
             w.center()
             w.level = .floating
+            w.hidesOnDeactivate = false
             window = w
         }
-        window?.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        // orderFrontRegardless shows the window without activating the app,
+        // which preserves the accessory activation policy and keeps the
+        // menubar icon alive.
+        window?.orderFrontRegardless()
     }
 }

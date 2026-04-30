@@ -4,7 +4,7 @@ import ClaudeBarCore
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let sessionStore = SessionStore()
-    private let permissionHandler = PermissionHandler(timeout: 30.0)
+    private let permissionHandler = PermissionHandler(timeout: 120.0)
     private var approvalVM: ApprovalViewModel?
     private var approvalWindow: ApprovalWindowController?
     private var menuBar: MenuBarController?
@@ -30,8 +30,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        Logger.shared.log("app", "applicationWillTerminate fired", level: "error")
         socketServer?.stop()
         usageTimer?.invalidate()
+    }
+
+    // Keep the menubar app alive when the approval window is closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        Logger.shared.log("app", "shouldTerminateAfterLastWindowClosed -> false")
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Logger.shared.log("app", "applicationShouldTerminate called, cancelling", level: "error")
+        return .terminateCancel
     }
 
     /// The ApprovalViewModel already installed its own handler.onPendingChange
