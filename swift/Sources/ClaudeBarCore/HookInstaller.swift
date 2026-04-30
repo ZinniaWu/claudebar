@@ -14,8 +14,6 @@ public final class HookInstaller {
         "SubagentStart", "SubagentStop",
         "UserPromptSubmit"
     ]
-    private static let markerKey = "__claudebar_managed"
-
     private let settingsPath: URL
     private let hookBinaryPath: String
 
@@ -59,9 +57,10 @@ public final class HookInstaller {
 
         for eventName in Self.supportedEvents {
             var entries = hooks[eventName] as? [[String: Any]] ?? []
-            // Remove only entries we own (identified by marker). User entries are left
-            // intact; if the user removed the marker, stale duplicates may accumulate.
-            entries.removeAll { ($0[Self.markerKey] as? Bool) == true }
+            // Identify our own entries by the embedded hookBinaryPath inside the
+            // inner command string. Avoids adding unknown keys that would fail
+            // Claude Code's settings.json schema validation.
+            entries.removeAll { isManaged($0) }
             entries.append(managedHook)
             hooks[eventName] = entries
         }
@@ -78,8 +77,12 @@ public final class HookInstaller {
         let cmd = "/bin/sh -c '[ -x \"\(hookBinaryPath)\" ] && exec \"\(hookBinaryPath)\" --source claude; exit 0'"
         return [
             "matcher": "*",
-            "hooks": [["type": "command", "command": cmd]],
-            Self.markerKey: true
+            "hooks": [["type": "command", "command": cmd]]
         ]
+    }
+
+    private func isManaged(_ entry: [String: Any]) -> Bool {
+        guard let innerHooks = entry["hooks"] as? [[String: Any]] else { return false }
+        return innerHooks.contains { ($0["command"] as? String)?.contains(hookBinaryPath) == true }
     }
 }
